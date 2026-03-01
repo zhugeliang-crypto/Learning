@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Geometry of Charge: Transistor & Memory Cell</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 15px 25px;
+            border-radius: 8px;
+            pointer-events: none;
+            backdrop-filter: blur(5px);
+            border-left: 4px solid #ffaa00;
+            z-index: 10;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+        }
+        #info h1 {
+            margin: 0 0 5px;
+            font-size: 1.8rem;
+            color: #ffaa00;
+        }
+        #info p {
+            margin: 5px 0;
+            font-size: 1rem;
+            opacity: 0.9;
+        }
+        #status-panel {
+            position: absolute;
+            bottom: 30px;
+            left: 20px;
+            background: rgba(20, 20, 30, 0.85);
+            color: #eee;
+            padding: 20px;
+            border-radius: 12px;
+            backdrop-filter: blur(8px);
+            border: 1px solid #444;
+            width: 260px;
+            pointer-events: none;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.6);
+            z-index: 10;
+            font-family: 'Courier New', monospace;
+        }
+        #status-panel h3 {
+            margin: 0 0 15px;
+            color: #88ccff;
+            text-align: center;
+            border-bottom: 1px solid #444;
+            padding-bottom: 8px;
+        }
+        .status-item {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 12px;
+            padding: 5px 10px;
+            background: rgba(0,0,0,0.3);
+            border-radius: 6px;
+        }
+        .status-label {
+            color: #aaa;
+        }
+        .status-value {
+            font-weight: bold;
+            text-shadow: 0 0 5px currentColor;
+        }
+        .charge-indicator {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: inline-block;
+            background: #333;
+            box-shadow: 0 0 10px currentColor;
+            transition: all 0.2s ease;
+        }
+        #footer {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            color: rgba(255,255,255,0.5);
+            font-size: 0.8rem;
+            z-index: 10;
+            background: rgba(0,0,0,0.3);
+            padding: 4px 10px;
+            border-radius: 20px;
+        }
+        .control-note {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.5);
+            color: #ccc;
+            padding: 8px 15px;
+            border-radius: 30px;
+            font-size: 0.9rem;
+            z-index: 10;
+            backdrop-filter: blur(4px);
+            border: 1px solid #555;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <h1>⚡ Geometry of Charge ⚡</h1>
+        <p>Transistor → Floating Gate → Memory Cell (1-bit storage)</p>
+    </div>
+    <div class="control-note">🖱️ Drag to rotate | Scroll to zoom</div>
+
+    <div id="status-panel">
+        <h3>🔋 CHARGE STATE (1 BIT)</h3>
+        <div class="status-item">
+            <span class="status-label">Floating Gate:</span>
+            <span class="status-value" id="charge-value" style="color: #ffaa00;">CHARGED (1)</span>
+        </div>
+        <div class="status-item" style="justify-content: center; gap: 20px;">
+            <span class="status-label">Bit = <span id="bit-value" style="font-size: 1.5rem;">1</span></span>
+            <span id="charge-led" class="charge-indicator" style="background: #ffaa00; box-shadow: 0 0 20px #ffaa00;"></span>
+        </div>
+        <div style="margin: 15px 0; text-align: center; font-size: 0.9rem; color: #88ccff;">
+            ━━━━━  LAYERS  ━━━━━
+        </div>
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 5px; font-size: 0.85rem;">
+            <span style="color:#ff7b7b;">Control Gate</span>
+            <span style="color:#7bff7b;">Oxide</span>
+            <span style="color:#ffcc7b;">Floating Gate</span>
+            <span style="color:#7b7bff;">Oxide</span>
+            <span style="color:#ff9f7b;">Silicon</span>
+            <span style="color:#dddddd;">Source/Drain</span>
+        </div>
+        <div style="margin-top: 15px; font-size: 0.8rem; background: #222; padding: 8px; border-radius: 6px; color: #aaa; text-align: center;">
+            ⚡ Electrons tunnel through oxide → trapped in floating gate
+        </div>
+    </div>
+
+    <div id="footer">Interactive 3D model | Charges shown as glowing particles</div>
+
+    <!-- Import Three.js and OrbitControls from CDN -->
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://unpkg.com/three@0.128.0/build/three.module.js",
+                "three/addons/": "https://unpkg.com/three@0.128.0/examples/jsm/"
+            }
+        }
+    </script>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+        import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+        // --- Setup Scene, Camera, Renderers ---
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x11131f); // dark blue-black
+        scene.fog = new THREE.Fog(0x11131f, 10, 30);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(6, 4, 8);
+        camera.lookAt(0, 1.5, 0);
+
+        // WebGL Renderer
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true; // not using shadows but nice to have
+        renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        renderer.setPixelRatio(window.devicePixelRatio);
+        document.body.appendChild(renderer.domElement);
+
+        // CSS2 Renderer for labels
+        const labelRenderer = new CSS2DRenderer();
+        labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        labelRenderer.domElement.style.position = 'absolute';
+        labelRenderer.domElement.style.top = '0px';
+        labelRenderer.domElement.style.left = '0px';
+        labelRenderer.domElement.style.pointerEvents = 'none'; // allow clicking through to canvas
+        document.body.appendChild(labelRenderer.domElement);
+
+        // --- Controls ---
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.dampingFactor = 0.05;
+        controls.autoRotate = true;
+        controls.autoRotateSpeed = 1.0;
+        controls.enableZoom = true;
+        controls.maxPolarAngle = Math.PI / 2; // restrict below horizon
+        controls.target.set(0, 1.5, 0);
+
+        // --- Lights ---
+        // Ambient
+        const ambientLight = new THREE.AmbientLight(0x404060);
+        scene.add(ambientLight);
+
+        // Main directional light (simulating overhead)
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1.2);
+        dirLight.position.set(5, 10, 7);
+        dirLight.castShadow = true;
+        dirLight.receiveShadow = true;
+        dirLight.shadow.mapSize.width = 1024;
+        dirLight.shadow.mapSize.height = 1024;
+        const d = 10;
+        dirLight.shadow.camera.left = -d;
+        dirLight.shadow.camera.right = d;
+        dirLight.shadow.camera.top = d;
+        dirLight.shadow.camera.bottom = -d;
+        dirLight.shadow.camera.near = 2;
+        dirLight.shadow.camera.far = 20;
+        scene.add(dirLight);
+
+        // Fill lights
+        const fillLight1 = new THREE.PointLight(0x4466ff, 0.5);
+        fillLight1.position.set(-3, 2, 4);
+        scene.add(fillLight1);
+        
+        const fillLight2 = new THREE.PointLight(0xffaa44, 0.4);
+        fillLight2.position.set(4, 1, -3);
+        scene.add(fillLight2);
+
+        // Helper grid and floor (for context)
+        const gridHelper = new THREE.GridHelper(12, 20, 0x88aaff, 0x335588);
+        gridHelper.position.y = -0.01;
+        scene.add(gridHelper);
+
+        // Decorative glowing lines on floor
+        const floorGlowGeometry = new THREE.RingGeometry(3, 3.2, 64);
+        const floorGlowMaterial = new THREE.MeshBasicMaterial({ color: 0x3366aa, side: THREE.DoubleSide, transparent: true, opacity: 0.15 });
+        const floorGlow = new THREE.Mesh(floorGlowGeometry, floorGlowMaterial);
+        floorGlow.rotation.x = -Math.PI / 2;
+        floorGlow.position.y = 0;
+        scene.add(floorGlow);
+
+        // --- Create the main structures ---
+
+        // We'll build a layered transistor stack:
+        // Substrate (silicon base)
+        // Source / Drain (two blocks on sides)
+        // Bottom Oxide (thin)
+        // Floating Gate (where charge lives)
+        // Top Oxide (thin)
+        // Control Gate (top)
+        
+        // Use a group to hold everything
+        const transistorGroup = new THREE.Group();
+        transistorGroup.position.set(0, 0.5, 0);
+
+        // Dimensions
+        const width = 3.0;
+        const depth = 1.5;
+        const subH = 0.4;
+        const oxide1H = 0.15;
+        const floatH = 0.5;
+        const oxide2H = 0.15;
+        const controlH = 0.4;
+        const sourceDrainH = 0.6;
+        const sourceDrainY = subH/2; // sit on substrate
+
+        // Colors
+        const colorSub = 0x5577aa;
+        const colorOxide = 0x88aadd; // semi-transparent
+        const colorFloat = 0xffaa33;
+        const colorControl = 0xff7744;
+        const colorSourceDrain = 0x99bbee;
+
+        // Helper to create labeled box
+        function createLabeledBox(color, width, height, depth, posX, posY, posZ, name, transparent = false, opacity = 0.9) {
+            const geometry = new THREE.BoxGeometry(width, height, depth);
+            const material = new THREE.MeshStandardMaterial({ 
+                color: color, 
+                emissive: transparent ? 0x000000 : 0x0,
+                transparent: transparent,
+                opacity: opacity,
+                metalness: 0.2,
+                roughness: 0.4,
+                emissiveIntensity: 0.1
+            });
+            const cube = new THREE.Mesh(geometry, material);
+            cube.castShadow = true;
+            cube.receiveShadow = true;
+            cube.position.set(posX, posY, posZ);
+            
+            // Add label
+            const div = document.createElement('div');
+            div.textContent = name;
+            div.style.color = '#fff';
+            div.style.fontSize = '14px';
+            div.style.fontWeight = 'bold';
+            div.style.textShadow = '1px 1px 2px black';
+            div.style.background = 'rgba(20,20,30,0.7)';
+            div.style.padding = '2px 8px';
+            div.style.borderRadius = '4px';
+            div.style.borderLeft = `3px solid ${new THREE.Color(color).getStyle()}`;
+            div.style.whiteSpace = 'nowrap';
+            
+            const label = new CSS2DObject(div);
+            label.position.set(posX, posY + height/2 + 0.2, posZ);
+            transistorGroup.add(label);
+            
+            return cube;
+        }
+
+        // Substrate base (larger, extends under source/drain)
+        const substrateGeo = new THREE.BoxGeometry(4.5, subH, 2.5);
+        const substrateMat = new THREE.MeshStandardMaterial({ color: 0x3a5f8a, emissive: 0x102030 });
+        const substrate = new THREE.Mesh(substrateGeo, substrateMat);
+        substrate.castShadow = true;
+        substrate.receiveShadow = true;
+        substrate.position.set(0, subH/2, 0);
+        transistorGroup.add(substrate);
+        
+        // Source and Drain (two blocks on left/right of channel)
+        const source = createLabeledBox(0x88aaff, 1.2, sourceDrainH, 1.2, -1.8, sourceDrainY, 0, 'Source');
+        const drain = createLabeledBox(0x88aaff, 1.2, sourceDrainH, 1.2, 1.8, sourceDrainY, 0, 'Drain');
+        transistorGroup.add(source, drain);
+
+        // Bottom Oxide (thin, over channel region)
+        const oxide1 = createLabeledBox(0xaaccff, 2.2, oxide1H, 1.2, 0, subH + oxide1H/2, 0, 'Oxide (SiO₂)', true, 0.6);
+        transistorGroup.add(oxide1);
+
+        // Floating Gate (where charge is stored)
+        const floatingGate = createLabeledBox(0xffaa33, 1.8, floatH, 0.9, 0, subH + oxide1H + floatH/2, 0, 'Floating Gate');
+        transistorGroup.add(floatingGate);
+
+        // Top Oxide
+        const oxide2 = createLabeledBox(0xaaccff, 2.2, oxide2H, 1.2, 0, subH + oxide1H + floatH + oxide2H/2, 0, 'Oxide', true, 0.6);
+        transistorGroup.add(oxide2);
+
+        // Control Gate
+        const controlGate = createLabeledBox(0xff7744, 2.0, controlH, 1.0, 0, subH + oxide1H + floatH + oxide2H + controlH/2, 0, 'Control Gate');
+        transistorGroup.add(controlGate);
+
+        scene.add(transistorGroup);
+
+        // --- Add glowing particles to represent charges (electrons) in the floating gate ---
+        const particleCount = 30; // number of glowing dots
+        const particleGeometry = new THREE.BufferGeometry();
+        const positions = new Float32Array(particleCount * 3);
+        const colors = new Float32Array(particleCount * 3); // for variation
+
+        // Floating gate bounding box: centered at (0, y, 0) with size (1.8, 0.5, 0.9)
+        const fgY = subH + oxide1H + floatH/2; // ~0.4+0.15+0.25 = 0.8
+        for (let i = 0; i < particleCount; i++) {
+            // Random positions within floating gate volume
+            const px = (Math.random() - 0.5) * 1.5; // within 1.5 width
+            const py = (Math.random() - 0.5) * 0.4 + fgY; // height 0.4
+            const pz = (Math.random() - 0.5) * 0.7; // within 0.7 depth
+            positions[i*3] = px;
+            positions[i*3+1] = py;
+            positions[i*3+2] = pz;
+            
+            // Color yellowish to orange
+            const r = 1.0;
+            const g = 0.7 + Math.random()*0.3;
+            const b = 0.1 + Math.random()*0.2;
+            colors[i*3] = r;
+            colors[i*3+1] = g;
+            colors[i*3+2] = b;
+        }
+        particleGeometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        particleGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const particleMaterial = new THREE.PointsMaterial({ 
+            size: 0.15, 
+            vertexColors: true,
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const particles = new THREE.Points(particleGeometry, particleMaterial);
+        transistorGroup.add(particles);
+
+        // Also add some stray particles around to show tunneling? maybe not, keep clean.
+
+        // --- Add connecting wires (geometry of traces) ---
+        const wireGroup = new THREE.Group();
+        
+        // Create curves for wires from Control Gate to outside, and from Source/Drain
+        const wireMaterial = new THREE.LineBasicMaterial({ color: 0xcccccc });
+        
+        // Wire from Control Gate upward and then to side
+        const points1 = [
+            new THREE.Vector3(0, subH + oxide1H + floatH + oxide2H + controlH, 0.5), // top of control gate
+            new THREE.Vector3(0, 3.0, 0.5),
+            new THREE.Vector3(2.5, 3.0, 1.5),
+            new THREE.Vector3(3.5, 2.5, 2.0)
+        ];
+        const curve1 = new THREE.CatmullRomCurve3(points1);
+        const tubeGeo1 = new THREE.TubeGeometry(curve1, 64, 0.05, 8, false);
+        const tubeMat1 = new THREE.MeshStandardMaterial({ color: 0xaaaaaa, emissive: 0x222222 });
+        const tube1 = new THREE.Mesh(tubeGeo1, tubeMat1);
+        tube1.castShadow = true;
+        tube1.receiveShadow = true;
+        wireGroup.add(tube1);
+
+        // Wire from Source to left
+        const points2 = [
+            new THREE.Vector3(-1.8, sourceDrainY, 0.5),
+            new THREE.Vector3(-3.0, 1.5, 1.0),
+            new THREE.Vector3(-4.0, 1.2, 2.0)
+        ];
+        const curve2 = new THREE.CatmullRomCurve3(points2);
+        const tubeGeo2 = new THREE.TubeGeometry(curve2, 64, 0.05, 8, false);
+        const tubeMat2 = new THREE.MeshStandardMaterial({ color: 0xcccc99, emissive: 0x332211 });
+        const tube2 = new THREE.Mesh(tubeGeo2, tubeMat2);
+        tube2.castShadow = true;
+        tube2.receiveShadow = true;
+        wireGroup.add(tube2);
+
+        // Wire from Drain to right
+        const points3 = [
+            new THREE.Vector3(1.8, sourceDrainY, 0.5),
+            new THREE.Vector3(3.0, 1.5, 0.8),
+            new THREE.Vector3(4.5, 1.8, 1.5)
+        ];
+        const curve3 = new THREE.CatmullRomCurve3(points3);
+        const tubeGeo3 = new THREE.TubeGeometry(curve3, 64, 0.05, 8, false);
+        const tubeMat3 = new THREE.MeshStandardMaterial({ color: 0xcccc99, emissive: 0x332211 });
+        const tube3 = new THREE.Mesh(tubeGeo3, tubeMat3);
+        tube3.castShadow = true;
+        tube3.receiveShadow = true;
+        wireGroup.add(tube3);
+
+        scene.add(wireGroup);
+
+        // --- Add small decorative memory array around to suggest geometry of many cells ---
+        const arrayGroup = new THREE.Group();
+        arrayGroup.position.set(-2, 0.2, 2.5);
+        for (let i = 0; i < 5; i++) {
+            for (let j = 0; j < 3; j++) {
+                const cellGeo = new THREE.BoxGeometry(0.4, 0.1, 0.4);
+                const cellMat = new THREE.MeshStandardMaterial({ color: 0x6688aa, emissive: 0x112233 });
+                const cell = new THREE.Mesh(cellGeo, cellMat);
+                cell.position.set(i*0.6, j*0.2, 0);
+                cell.castShadow = true;
+                cell.receiveShadow = true;
+                arrayGroup.add(cell);
+            }
+        }
+        scene.add(arrayGroup);
+
+        // --- Add labels for wires? Possibly via CSS2D but we'll keep it minimal
+
+        // --- State management (simulate charge toggling) ---
+        let charged = true; // start charged (1)
+        const chargeLED = document.getElementById('charge-led');
+        const chargeValue = document.getElementById('charge-value');
+        const bitValue = document.getElementById('bit-value');
+
+        // Function to update visual state
+        function setCharge(state) {
+            charged = state;
+            if (charged) {
+                // Glowing orange
+                chargeLED.style.background = '#ffaa00';
+                chargeLED.style.boxShadow = '0 0 20px #ffaa00';
+                chargeValue.innerHTML = 'CHARGED (1)';
+                chargeValue.style.color = '#ffaa00';
+                bitValue.innerHTML = '1';
+                // Make particles brighter and more visible
+                particleMaterial.size = 0.18;
+                particleMaterial.opacity = 1.0;
+                // Slight emissive glow on floating gate
+                floatingGate.material.emissive.setHex(0x442200);
+            } else {
+                // Dim, no charge
+                chargeLED.style.background = '#333';
+                chargeLED.style.boxShadow = '0 0 5px #666';
+                chargeValue.innerHTML = 'EMPTY (0)';
+                chargeValue.style.color = '#88aaff';
+                bitValue.innerHTML = '0';
+                // Make particles smaller and dimmer
+                particleMaterial.size = 0.08;
+                particleMaterial.opacity = 0.4;
+                floatingGate.material.emissive.setHex(0x000000);
+            }
+        }
+
+        // Toggle every 3 seconds
+        setInterval(() => {
+            setCharge(!charged);
+        }, 3000);
+
+        // Also add a little random movement to particles? Could be done but keep simple
+
+        // --- Animation loop ---
+        let clock = new THREE.Clock();
+
+        function animate() {
+            const delta = clock.getDelta();
+            // Auto-rotate can be toggled by user, but we have controls.autoRotate = true
+
+            // Slight pulsating of particles when charged
+            if (charged) {
+                const time = Date.now() * 0.005;
+                particleMaterial.size = 0.15 + Math.sin(time) * 0.05;
+            }
+
+            controls.update(); // for autoRotate
+
+            // Render
+            renderer.render(scene, camera);
+            labelRenderer.render(scene, camera);
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+
+        // --- Handle window resize ---
+        window.addEventListener('resize', onWindowResize, false);
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            labelRenderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Start with charged
+        setCharge(true);
+
+        // Add some stars in background for fun
+        const starsGeo = new THREE.BufferGeometry();
+        const starsPos = new Float32Array(1000 * 3);
+        for (let i = 0; i < 1000; i++) {
+            starsPos[i*3] = (Math.random() - 0.5) * 100;
+            starsPos[i*3+1] = (Math.random() - 0.5) * 60;
+            starsPos[i*3+2] = (Math.random() - 0.5) * 100 - 30; // behind
+        }
+        starsGeo.setAttribute('position', new THREE.BufferAttribute(starsPos, 3));
+        const starsMat = new THREE.PointsMaterial({ color: 0x88aadd, size: 0.1 });
+        const stars = new THREE.Points(starsGeo, starsMat);
+        scene.add(stars);
+
+        console.log('Ready');
+    </script>
+</body>
+</html>
